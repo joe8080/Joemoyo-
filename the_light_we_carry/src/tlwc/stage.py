@@ -86,7 +86,7 @@ def build_cameras(sc, track):
     return cams
 
 
-def setup_render(sc, samples=4):
+def setup_render(sc, samples=3):
     sc.render.engine = 'CYCLES'
     c = sc.cycles
     c.device = 'CPU'

@@ -57,7 +57,7 @@ python3 audio/make_audio.py project/audio
 python3 src/build.py project/The_Light_We_Carry.blend project/audio      # needs: pip install bpy==5.3.1 numpy scipy soundfile
 
 # 2. render the unique frames to a resumable PNG sequence (re-run to resume)
-tools/render_film.sh project/The_Light_We_Carry.blend renders/film 4
+tools/render_film.sh project/The_Light_We_Carry.blend renders/film 3
 
 # 3. lay them out as 2,880 frames, run them through the project's own sequencer (titles, fade, sound), encode
 python3 tools/link_sequence.py renders/film renders/seq --report
@@ -71,7 +71,7 @@ Or, inside Blender: switch to the **EDIT** scene and press Render Animation. Tha
 through the sequencer (same pictures, but all 2,880 frames are rendered, so it takes roughly twice as long).
 To render a single shot, switch to **FILM** and render its frame range (the markers give the ranges).
 
-Render settings used for the master: Cycles, 4 samples per pixel with OpenImageDenoise, 1920x1080, AgX tone
+Render settings used for the master: Cycles, 3 samples per pixel with OpenImageDenoise, 1920x1080, AgX tone
 mapping baked into the grade. For stills, raise `Render > Sampling > Samples` (the hero stills used 24).
 
 ## Shot list

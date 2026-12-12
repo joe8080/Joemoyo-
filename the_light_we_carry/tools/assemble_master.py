@@ -33,8 +33,12 @@ if opt("--res"):
     w, h = opt("--res").split("x")
     ed.render.resolution_x, ed.render.resolution_y = int(w), int(h)
     st.transform.scale_x = st.transform.scale_y = 1.0
+    for t in se.strips:                      # text sizes are in pixels of the full-size frame
+        if t.type == 'TEXT':
+            t.font_size = t.font_size * int(w) / 1920.0
 r = ed.render
 r.use_sequencer, r.use_compositing = True, False
+r.dither_intensity = 0.0            # the source frames are already dithered 8-bit; keep held frames bit-identical
 if hasattr(r.image_settings, "media_type"):
     r.image_settings.media_type = 'IMAGE'
 r.image_settings.file_format = 'PNG'
