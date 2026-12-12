@@ -21,17 +21,17 @@ def camera_table(track):
     lamp = Ml @ Vector((0, 0.02, 0))
     beam = (Ml.to_3x3() @ Vector((0, 1, 0))).normalized()
     right = Vector((beam.y, -beam.x, 0)).normalized()
-    c8 = lamp + right * 0.62 + beam * 0.10 + Vector((0, 0, 0.14))
+    c8 = lamp - right * 0.72 + beam * 0.13 + Vector((0, 0, 0.36))
     T = {
         # name: loc A, target A, loc B, target B, lens, (focus distance, f-stop) or None
         "C01_puddle": (c1, c1 + d1, c1 + d1 * 0.05, c1 + d1 * 1.05, 26, (1.6, 5.6)),
-        "C02_wide_reveal": ((6.9, -11.9, 2.05), (-1.5, 0.6, 1.3), (6.3, -11.5, 2.0), (-1.5, 0.6, 1.3), 45, None),
-        "C03_stranger_from_steps": ((0.80, 2.60, 1.80), (-0.78, 0.72, 0.74), (0.80, 2.60, 1.80), (-0.78, 0.72, 0.74), 35, (2.7, 4.0)),
-        "C04_rider_medium": ((-1.55, -0.25, 1.50), (-3.30, -1.42, 1.48), (-1.62, -0.30, 1.50), (-3.30, -1.42, 1.48), 50, (2.1, 4.0)),
+        "C02_wide_reveal": ((7.5, -12.5, 2.12), (-1.5, 0.6, 1.3), (5.7, -10.7, 1.96), (-1.6, 0.6, 1.3), 45, None),
+        "C03_stranger_from_steps": ((1.05, 3.10, 2.28), (-0.62, 0.72, 1.02), (1.02, 3.04, 2.26), (-0.62, 0.72, 1.02), 32, (3.2, 4.0)),
+        "C04_rider_medium": ((-0.70, 0.22, 1.22), (-3.15, -1.38, 1.02), (-0.78, 0.18, 1.22), (-3.15, -1.38, 1.02), 42, (3.0, 4.0)),
         "C05_lamp_and_steps": ((-3.05, -2.35, 1.12), (-1.55, 0.85, 0.62), (-3.0, -2.30, 1.12), (-1.55, 0.85, 0.62), 32, (2.4, 5.6)),
         "C06_tread_low": ((0.62, 0.42, 0.44), (-0.70, 1.22, 0.44), (0.60, 0.44, 0.46), (-0.70, 1.24, 0.47), 40, (1.55, 5.6)),
-        "C07_over_rider": ((-5.15, -2.95, 1.78), (-0.9, 1.6, 1.05), (-5.05, -2.88, 1.78), (-0.9, 1.6, 1.05), 35, None),
-        "C08_glove_close": (c8, lamp + Vector((0, 0, 0.0)), c8, lamp + Vector((0, 0, 0.0)), 70, (0.64, 5.6)),
+        "C07_over_rider": ((-3.95, -3.75, 1.58), (-0.75, 1.9, 1.0), (-3.88, -3.68, 1.58), (-0.75, 1.9, 1.0), 32, None),
+        "C08_glove_close": (c8, lamp + Vector((0, 0, 0.045)), c8, lamp + Vector((0, 0, 0.045)), 55, (0.80, 5.6)),
         "C09_hand_close": ((0.98, 2.72, 2.26), (0.20, 3.86, 2.12), (0.98, 2.72, 2.26), (0.20, 3.86, 2.12), 45, (1.2, 5.6)),
         "C10_up_the_steps": ((0.85, -1.95, 0.82), (-0.18, 3.2, 2.02), (0.82, -1.8, 0.84), (-0.18, 3.2, 2.02), 35, None),
         "C11_lobby_to_door": ((1.25, 7.95, 2.38), (-0.12, 4.1, 2.2), (1.25, 7.95, 2.38), (-0.12, 4.1, 2.2), 30, None),
@@ -39,6 +39,7 @@ def camera_table(track):
         "C13_steps_side": ((-3.0, -0.55, 0.72), (0.2, 1.65, 0.80), (-2.9, -0.5, 0.74), (0.2, 1.75, 0.95), 35, None),
         "C14_lobby_side": ((-2.3, 7.7, 2.32), (0.95, 5.55, 1.95), (-2.3, 7.7, 2.32), (0.95, 5.55, 1.95), 28, None),
         "C15_lobby_floor_low": ((-0.95, 7.15, FZ + 0.40), (0.22, 4.15, FZ + 0.52), (-0.95, 7.15, FZ + 0.40), (0.22, 4.15, FZ + 0.52), 28, (2.2, 5.6)),
+        "C17_puddle_doorway": ((0.9, -6.3, 0.30), (-0.05, 4.0, 0.05), (0.9, -6.3, 0.30), (-0.05, 4.0, 0.05), 26, None),
         "C16_lobby_wide": ((-2.55, 8.95, 2.48), (1.1, 5.4, 1.95), (-2.5, 8.85, 2.48), (1.1, 5.4, 1.95), 30, None),
     }
     return T
@@ -70,6 +71,11 @@ def build_cameras(sc, track):
             loc = Vector(la).lerp(Vector(lb), u)
             tgt = Vector(ta).lerp(Vector(tb), u)
             return loc, look_rot(loc, tgt)
+        if name == "C09_hand_close":           # drifts with the door so the hand on the bar stays in frame
+            def fn(i, la=la, ta=ta):
+                d = anim.door_pt(max(1104, min(i, 1199)), 0.90, -1) - anim.door_pt(1104, 0.90, -1)
+                loc, tgt = Vector(la) + d * 0.45, Vector(ta) + d * 0.9
+                return loc, look_rot(loc, tgt)
         key_vec(ob, "location", lambda i: fn(i)[0])
         key_vec(ob, "rotation_euler", lambda i: fn(i)[1])
         ob.location, ob.rotation_euler = fn(a0)
@@ -80,7 +86,7 @@ def build_cameras(sc, track):
     return cams
 
 
-def setup_render(sc, samples=8):
+def setup_render(sc, samples=4):
     sc.render.engine = 'CYCLES'
     c = sc.cycles
     c.device = 'CPU'
@@ -91,12 +97,12 @@ def setup_render(sc, samples=8):
     c.denoising_input_passes = 'RGB_ALBEDO_NORMAL'
     c.denoising_prefilter = 'FAST'
     c.denoising_quality = 'HIGH'
-    c.max_bounces = 4
+    c.max_bounces = 3
     c.diffuse_bounces = 2
-    c.glossy_bounces = 3
+    c.glossy_bounces = 2
     c.transmission_bounces = 2
     c.volume_bounces = 0
-    c.transparent_max_bounces = 8
+    c.transparent_max_bounces = 6
     c.caustics_reflective = False
     c.caustics_refractive = False
     c.sample_clamp_indirect = 3.0
@@ -139,7 +145,7 @@ def build_grade(sc):
     gl = N.new("CompositorNodeGlare")
     gl.label = "Practical glow (restrained)"
     gl.inputs["Type"].default_value = 'Fog Glow'
-    gl.inputs["Quality"].default_value = 'Medium'
+    gl.inputs["Quality"].default_value = 'Low'
     gl.inputs["Threshold"].default_value = 2.5
     gl.inputs["Smoothness"].default_value = 0.3
     gl.inputs["Strength"].default_value = 0.22
@@ -200,12 +206,23 @@ def build_grade(sc):
     L.new(bl.outputs["Image"], mx.inputs[7])
     out = N.new("NodeGroupOutput")
     L.new(mx.outputs[2], out.inputs["Image"])
+    # per-shot exposure trim (stops), held for the length of each shot
+    def trim(i):
+        k = 0
+        for j, s in enumerate(anim.SHOTS):
+            if i >= s[1]:
+                k = j
+        return EXPOSURE.get(anim.SHOTS[k][0], 0.0)
+    key_scalar(g, 'nodes["TLWC_Exposure"].inputs[1].default_value', trim)
     for k, n in enumerate((rl, gl, ex, a, b, cb, cv, mx, out)):
         n.location = (k * 220, 0)
     em.location, bl.location = (1100, -300), (1320, -300)
     return g
 
 
+EXPOSURE = {"S2a_street_reveal": 0.45, "S2b_stranger_stalled": 0.45, "S2c_rider_notices": 0.3, "S3a_lamp_angles_down": 0.0,
+            "S3c_climbing_in_the_beam": 0.2, "S3d_glove_on_lamp": 0.2, "S4b_door_held_for_neighbour": 0.35,
+            "S5b_rider_wrestles_bike": 0.55, "S7_puddle_one_doorway": 0.4}
 TITLE = "THE LIGHT WE CARRY"
 CREDITS = ["Produced by Joe Moyo", "Animation, sound design and original score by Claude", "Built and rendered in Blender"]
 
@@ -243,14 +260,14 @@ def build_edit(film, cams, audio_dir=None, font_path=None):
         font = bpy.data.fonts.load(font_path)
         font.pack()
 
-    def text(name, txt, f0, f1, size, y, ch, alpha=1.0):
+    def text(name, txt, f0, f1, size, y, ch, alpha=1.0, x=0.26):
         t = se.strips.new_effect(name=name, type='TEXT', channel=ch, frame_start=f0 + 1, length=f1 - f0)
         t.text = txt
         t.font_size = size
         if font:
             t.font = font
         t.color = (0.93, 0.88, 0.80, 1.0)
-        t.location = (0.5, y)
+        t.location = (x, y)
         t.anchor_x, t.anchor_y = 'CENTER', 'CENTER'
         t.alignment_x = 'CENTER'
         t.use_shadow = False
@@ -261,8 +278,8 @@ def build_edit(film, cams, audio_dir=None, font_path=None):
                    list(range(f0 + 1, f1 + 1)),
                    [alpha * min(1.0, (f - f0 - 1) / fade, (f1 - f) / fade) for f in range(f0 + 1, f1 + 1)], interp=1)
         return t
-    text("TITLE_the_light_we_carry", TITLE, 2610, 2736, 76, 0.60, 4)
-    text("CREDITS", "\n".join(CREDITS), 2748, 2850, 30, 0.58, 5, 0.9)
+    text("TITLE_the_light_we_carry", TITLE, 2610, 2736, 62, 0.60, 4)
+    text("CREDITS", "\n".join(CREDITS), 2748, 2850, 27, 0.60, 5, 0.9)
     fo = se.strips.new_effect(name="FADE_TO_BLACK", type='COLOR', channel=6, frame_start=2833, length=48)
     fo.color = (0, 0, 0)
     fo.blend_type = 'ALPHA_OVER'

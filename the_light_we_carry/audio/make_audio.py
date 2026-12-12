@@ -76,6 +76,15 @@ def place(buf, x, start, gain=1.0, pan=0.0):
     buf[s0:s0 + n, 1] += x[:n] * gain * math.sin(th)
 
 
+def mixs(*xs):
+    """Sum mono signals of different lengths."""
+    n = max(len(x) for x in xs)
+    y = np.zeros(n)
+    for x in xs:
+        y[:len(x)] += x
+    return y
+
+
 def reverb_ir(seconds, bright=5000, seed=1, predelay=0.012):
     r = np.random.default_rng(seed)
     n = int(SR * seconds)
@@ -120,17 +129,17 @@ def inside(p):
     return p.y > 4.2 and p.z > -5
 
 
-def hear(i, pos):
+def hear(i, pos, floor=0.3):
     """Gain, pan and 'muffled' for a sound at world pos heard from the current camera."""
     loc, fwd = cam_at(i)
     d = Vector(pos) - loc
     dist = d.length
     right = Vector((fwd.y, -fwd.x, 0)).normalized()
     pan = max(-0.8, min(0.8, d.normalized().dot(right) * 0.9)) if dist > 0.05 else 0.0
-    gain = 1.0 / (1.0 + (dist / 2.2) ** 1.3)
+    gain = max(floor, 1.0 / (1.0 + (dist / 3.0) ** 1.2))
     muffled = inside(loc) != inside(Vector(pos))
     if muffled:
-        gain *= 0.35 + 0.5 * min(1.0, anim.door_angle(i) / 60.0)
+        gain *= 0.4 + 0.5 * min(1.0, anim.door_angle(i) / 60.0)
     return gain, pan, muffled and anim.door_angle(i) < 25
 
 
@@ -161,7 +170,7 @@ def make_ambience():
         loc, _ = cam_at(min(i, 2879))
         ins[i] = 1.0 if inside(loc) else 0.0
         opn[i] = min(1.0, anim.door_angle(min(i, 2879)) / 70.0)
-        close_up[i] = 1.0 if anim.SHOTS[shot_at(min(i, 2879))][2] in ("C01_puddle", "C06_tread_low") else 0.0
+        close_up[i] = 1.0 if anim.SHOTS[shot_at(min(i, 2879))][2] in ("C01_puddle", "C06_tread_low", "C17_puddle_doorway") else 0.0
     t = np.arange(N) * FPS / SR
     ins_s = smooth_env(np.interp(t, np.arange(2881), ins), 30)
     opn_s = smooth_env(np.interp(t, np.arange(2881), opn), 60)
@@ -214,7 +223,7 @@ def make_ambience():
     b0 = fr(154)
     tt = np.arange(int(SR * 0.5)) / SR
     clunk = np.sin(2 * np.pi * 62 * tt) * np.exp(-tt / 0.07) + 0.5 * bp(noise(len(tt)), 900, 3000) * np.exp(-tt / 0.012)
-    place(amb, clunk, b0, 0.34, 0.0)
+    place(amb, clunk / np.abs(clunk).max(), b0, 0.20, 0.0)
     tt = np.arange(int(SR * 2.2)) / SR
     f = 96 * np.exp(-tt * 1.1) + 22
     wind_down = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-tt / 0.75) * 0.09
@@ -227,7 +236,8 @@ def make_ambience():
     tt = np.arange(int(SR * 7.0)) / SR
     rumble = lp(noise(len(tt), 'brown'), 110, 3) * (np.exp(-tt / 2.2) * (0.6 + 0.4 * np.sin(2 * np.pi * 0.7 * tt) ** 2))
     crack = bp(noise(len(tt), 'pink'), 150, 700) * np.exp(-tt / 0.5) * 0.25
-    place(amb, (rumble * 2.6 + crack) * np.minimum(1, tt / 0.15), fr(244 + 30), 0.17, -0.3)
+    th = (rumble * 2.6 + crack) * np.minimum(1, tt / 0.15)
+    place(amb, th / np.abs(th).max(), fr(244 + 30), 0.17, -0.3)
 
     # --- emergency lighting: the faint inverter whine that comes with the amber
     em = np.array([anim.emergency(i) for i in range(2881)])
@@ -319,8 +329,26 @@ def make_foley():
     wet = np.zeros((N, 2))            # send to the lobby reverb
     events = []
 
+    # intended peak level of each sound at the microphone (before distance), and how far it may fall with distance
+    LEVEL = {"tick": 0.10, "step_rider": 0.26, "step_stranger": 0.24, "step_neighbour": 0.26, "rider_foot_down": 0.30, "cane": 0.22,
+             "cane_slip": 0.07, "lamp_ratchet": 0.20, "glove_on_lamp": 0.12, "bars_turn": 0.05, "ride_off": 0.09, "hand_on_brass": 0.16,
+             "latch_open": 0.34, "door_creak": 0.11, "gust": 0.20, "door_shove": 0.30, "door_shudder": 0.22, "DOOR_SLAM": 0.62,
+             "LATCH": 0.50, "bags_down": 0.24, "hands_on_bar": 0.16, "bike_bump": 0.34, "wheel_over_threshold": 0.30,
+             "bike_on_radiator": 0.14, "DOOR_CLOSE": 0.46, "LATCH_FINAL": 0.62, "exhale": 0.07, "bags_up": 0.16, "bag_rustle": 0.04}
+    FLOOR = {"DOOR_SLAM": 0.85, "LATCH": 0.85, "LATCH_FINAL": 0.9, "DOOR_CLOSE": 0.85, "latch_open": 0.7, "lamp_ratchet": 0.6,
+             "bike_bump": 0.6, "wheel_over_threshold": 0.7, "cane": 0.5, "step_stranger": 0.45, "step_neighbour": 0.45,
+             "step_rider": 0.45, "rider_foot_down": 0.5, "tick": 0.25, "hand_on_brass": 0.7, "hands_on_bar": 0.7, "bags_down": 0.6}
+
+    AT_DOOR = {"latch_open", "door_creak", "door_shove", "door_shudder", "DOOR_SLAM", "LATCH", "hands_on_bar", "hand_on_brass",
+               "DOOR_CLOSE", "LATCH_FINAL", "wheel_over_threshold"}
+
     def emit(i, pos, x, gain, tag, room=None):
-        g, pan, muffled = hear(min(max(int(i), 0), 2879), pos)
+        gain = LEVEL.get(tag, gain)
+        x = x / (np.abs(x).max() + 1e-9)
+        ii = min(max(int(i), 0), 2879)
+        if tag in AT_DOOR:      # the door is the boundary between inside and outside: never heard through a wall
+            pos = (pos[0], 4.35 if inside(cam_at(ii)[0]) else 3.9, pos[2])
+        g, pan, muffled = hear(ii, pos, FLOOR.get(tag, 0.3))
         if muffled:
             x = lp(x, 900)
         loc, _ = cam_at(min(max(int(i), 0), 2879))
@@ -352,8 +380,8 @@ def make_foley():
     e = env_from_keys([(60, 0), (84, 0.6), (104, 1.0), (128, 0.6), (150, 0.2), (170, 0)])[n0:n1]
     hissy = hp(rng.standard_normal(n1 - n0), 1800) * (0.6 + 0.4 * np.clip(lp(rng.standard_normal(n1 - n0), 30) * 12, -1, 1))
     pan = np.interp(np.arange(n1 - n0), [0, n1 - n0], [-0.7, 0.7])
-    fo[n0:n1, 0] += hissy * e * 0.085 * np.cos((pan + 1) * np.pi / 4)
-    fo[n0:n1, 1] += hissy * e * 0.085 * np.sin((pan + 1) * np.pi / 4)
+    fo[n0:n1, 0] += hissy * e * 0.07 * np.cos((pan + 1) * np.pi / 4)
+    fo[n0:n1, 1] += hissy * e * 0.07 * np.sin((pan + 1) * np.pi / 4)
     lowsw = bp(rng.standard_normal(n1 - n0), 200, 900) * e * 0.05
     fo[n0:n1, 0] += lowsw * 0.7
     fo[n0:n1, 1] += lowsw * 0.7
@@ -433,7 +461,7 @@ def make_foley():
     emit(1548, door_pos, whoosh(1.0, 200, 1800), 0.2, "gust")
     emit(1571, door_pos, door_thump(1.0), 0.55, "DOOR_SLAM")
     emit(1572.5, door_pos, latch(1.0), 0.5, "LATCH")
-    emit(1902, (1.9, 6.9, 1.2), footstep('tile', 0.5) + np.pad(bp(rng.standard_normal(int(SR * 0.2)), 1200, 6000) * np.hanning(int(SR * 0.2)), (0, int(SR * 0.02))) * 0.6,
+    emit(1902, (1.9, 6.9, 1.2), mixs(footstep('tile', 0.5), bp(rng.standard_normal(int(SR * 0.2)), 1200, 6000) * np.hanning(int(SR * 0.2)) * 0.6),
          0.3, "bags_down")
     emit(1972, door_pos, bp(rng.standard_normal(int(SR * 0.06)), 400, 3000) * np.hanning(int(SR * 0.06)), 0.2, "hands_on_bar")
     emit(1975, door_pos, latch(0.8), 0.42, "latch_open")
@@ -452,7 +480,7 @@ def make_foley():
             bump = np.sin(2 * np.pi * 85 * tt) * np.exp(-tt / 0.035) + bp(rng.standard_normal(n), 300, 1500) * np.exp(-tt / 0.02) * 0.6
             rattle = bp(rng.standard_normal(n), 2500, 8000) * np.exp(-tt / 0.05) * (0.5 + 0.5 * np.sin(2 * np.pi * 47 * tt)) * 0.35
             emit(i, p, bump + rattle, 0.42, "bike_bump")
-    emit(2090, (0.2, 4.2, 1.2), footstep('tile', 0.9) + click(900, q=0.004), 0.36, "wheel_over_threshold")
+    emit(2090, (0.2, 4.2, 1.2), mixs(footstep('tile', 0.9), click(900, q=0.004)), 0.36, "wheel_over_threshold")
     emit(2236, (2.6, 6.2, 1.6), (np.sin(2 * np.pi * 520 * np.arange(int(SR * 0.5)) / SR) * np.exp(-np.arange(int(SR * 0.5)) / (SR * 0.09))
                                  + np.sin(2 * np.pi * 1310 * np.arange(int(SR * 0.5)) / SR) * np.exp(-np.arange(int(SR * 0.5)) / (SR * 0.05)) * 0.6), 0.14, "bike_on_radiator")
     # the door closes on its own weight: closer hiss, the thump, the latch
@@ -605,22 +633,28 @@ def main():
     fo, events = make_foley()
     mu = make_music()
     master_fade = env_from_keys([(0, 0), (10, 1), (2826, 1), (2878, 0), (2880, 0)]) ** 1.5
-    stems = {"ambience": amb * 2.4, "foley": fo * 1.9, "music": mu * 1.15}
+    stems = {"ambience": amb * 1.5, "foley": fo * 1.5, "music": mu * 0.55}
     for k in stems:
         stems[k] = stems[k] * master_fade[:, None]
     mix = sum(stems.values())
-    peak = np.abs(mix).max()
-    target = 10 ** (-1.5 / 20)
-    scale = min(1.0, target / peak) if peak > target else 1.0
-    # one shared gain so the three stems still sum exactly to the mix at unity in the sequencer
+    # look-ahead peak limiter computed on the mix and applied identically to every stem,
+    # so the three stems still sum exactly to the mix at unity in the sequencer
+    from scipy.ndimage import maximum_filter1d, minimum_filter1d, uniform_filter1d
+    target = 10 ** (-1.6 / 20)
+    env = maximum_filter1d(np.abs(mix).max(1), size=int(SR * 0.012))
+    g = np.minimum(1.0, target / np.maximum(env, 1e-9))
+    g = uniform_filter1d(minimum_filter1d(g, size=int(SR * 0.05)), size=int(SR * 0.04))
+    scale = float(g.min())
     for k, x in stems.items():
-        x = x * scale
+        x = x * g[:, None]
         stems[k] = x
-        sf.write(os.path.join(out_dir, k + ".flac"), x, SR, subtype='PCM_24')
+        # 16-bit FLAC with TPDF dither keeps the packed project small (the rain bed is noise and barely compresses)
+        d = (rng.random(x.shape) - rng.random(x.shape)) / 32768.0
+        sf.write(os.path.join(out_dir, k + ".flac"), x + d, SR, subtype='PCM_16')
     mix = sum(stems.values())
     sf.write(os.path.join(out_dir, "mix.wav"), mix, SR, subtype='PCM_24')
     rms = lambda x: 20 * math.log10(np.sqrt((x ** 2).mean()) + 1e-12)
-    info = {"sample_rate": SR, "samples": int(N), "seconds": N / SR, "shared_gain": scale,
+    info = {"sample_rate": SR, "samples": int(N), "seconds": N / SR, "limiter_max_reduction": scale, "limited_seconds": float((g < 0.999).sum() / SR),
             "mix_peak_dbfs": 20 * math.log10(np.abs(mix).max()), "mix_rms_dbfs": rms(mix),
             "stem_peak_dbfs": {k: 20 * math.log10(np.abs(v).max()) for k, v in stems.items()},
             "stem_rms_dbfs": {k: rms(v) for k, v in stems.items()}, "events": events}

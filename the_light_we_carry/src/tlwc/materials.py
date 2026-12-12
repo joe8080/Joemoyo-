@@ -227,6 +227,11 @@ def ground(name, kind):
         hy = _math(nt, 'DIVIDE', _math(nt, 'ADD', sep.outputs[1], 2.1), 1.5)
         hero = _math(nt, 'SUBTRACT', 1.0, _math(nt, 'ADD', _math(nt, 'MULTIPLY', hx, hx), _math(nt, 'MULTIPLY', hy, hy)), clamp=True)
         pm = _math(nt, 'ADD', pm, _math(nt, 'MULTIPLY', hero, 0.42))
+        # second standing puddle on the road in front of the entrance (closing shot)
+        ex = _math(nt, 'DIVIDE', _math(nt, 'ADD', sep.outputs[0], -0.6), 3.0)
+        ey = _math(nt, 'DIVIDE', _math(nt, 'ADD', sep.outputs[1], 5.0), 2.3)
+        ent = _math(nt, 'SUBTRACT', 1.0, _math(nt, 'ADD', _math(nt, 'MULTIPLY', ex, ex), _math(nt, 'MULTIPLY', ey, ey)), clamp=True)
+        pm = _math(nt, 'ADD', pm, _math(nt, 'MULTIPLY', ent, 0.42))
         mask = _ramp(nt, pm, [(0.60, (0, 0, 0, 1)), (0.66, (1, 1, 1, 1))])
         rough_dry, bump_s = 0.33, 0.55
     elif kind == 'paving':
@@ -409,7 +414,15 @@ def rain_mat(name="rain"):
     add = nt.nodes.new("ShaderNodeAddShader")
     mix = nt.nodes.new("ShaderNodeMixShader")
     mix.name = "RAIN_MIX"
-    mix.inputs[0].default_value = 0.5
+    # streaks fade out close to the lens, so a drop a hand's width away never fills the frame
+    cam = nt.nodes.new("ShaderNodeCameraData")
+    near = nt.nodes.new("ShaderNodeMapRange")
+    near.inputs["From Min"].default_value = 1.0
+    near.inputs["From Max"].default_value = 4.0
+    near.inputs["To Min"].default_value = 0.0
+    near.inputs["To Max"].default_value = 0.5
+    nt.links.new(cam.outputs["View Distance"], near.inputs["Value"])
+    nt.links.new(near.outputs[0], mix.inputs[0])
     nt.links.new(df.outputs[0], add.inputs[0])
     nt.links.new(tl.outputs[0], add.inputs[1])
     nt.links.new(tr.outputs[0], mix.inputs[1])
@@ -444,7 +457,15 @@ def build_all():
     plain("wood", (0.10, 0.055, 0.03, 1), 0.5, 0.25, 40)
     plain("black", (0.008, 0.008, 0.009, 1), 0.5)
     glass("glass")
-    glass("glass_wire", (0.75, 0.85, 0.8, 1), 0.18, 0.06)
+    g = glass("glass_wire", (0.75, 0.85, 0.8, 1), 0.18, 0.06)
+    # the entrance's frosted glass catches the lobby's emergency light: a faint warm glow keyed with it (POWER)
+    nt = g.node_tree
+    pb = next(n for n in nt.nodes if n.type == 'BSDF_PRINCIPLED')
+    pw = nt.nodes.new("ShaderNodeValue")
+    pw.name = "POWER"
+    pw.outputs[0].default_value = 0.0
+    pb.inputs["Emission Color"].default_value = (1.0, 0.56, 0.26, 1)
+    nt.links.new(_math(nt, 'MULTIPLY', pw.outputs[0], 1.1), pb.inputs["Emission Strength"])
     # practicals (strength via POWER value nodes, keyed in anim.py)
     emissive("win_a", (1.0, 0.56, 0.20, 1), 5.0, 'window')
     emissive("win_b", (1.0, 0.68, 0.34, 1), 3.2, 'window')
@@ -463,14 +484,16 @@ def build_all():
     # puppets
     plain("skin", (0.42, 0.25, 0.17, 1), 0.6, 0.25, 160)
     plain("hivis", (0.72, 0.80, 0.03, 1), 0.55, 0.3, 200)
-    plain("trouser", (0.02, 0.022, 0.03, 1), 0.7, 0.3, 200)
+    plain("trouser", (0.045, 0.05, 0.065, 1), 0.7, 0.3, 200)
     plain("helmet", (0.03, 0.20, 0.22, 1), 0.3)
     plain("bag", (0.02, 0.16, 0.17, 1), 0.55, 0.3, 90)
-    plain("glove", (0.03, 0.03, 0.035, 1), 0.6, 0.35, 220)
-    plain("coat", (0.10, 0.07, 0.05, 1), 0.8, 0.4, 150)
-    plain("scarf", (0.38, 0.06, 0.05, 1), 0.85, 0.5, 120)
-    plain("hat", (0.06, 0.06, 0.065, 1), 0.8, 0.4, 150)
-    plain("raincoat", (0.05, 0.17, 0.32, 1), 0.35, 0.2, 100)
+    plain("glove", (0.11, 0.12, 0.15, 1), 0.6, 0.35, 220)
+    plain("coat", (0.34, 0.22, 0.11, 1), 0.85, 0.45, 150)
+    plain("coat_dark", (0.20, 0.125, 0.06, 1), 0.85, 0.45, 150)
+    plain("scarf", (0.04, 0.20, 0.13, 1), 0.85, 0.5, 120)
+    plain("hat", (0.075, 0.055, 0.045, 1), 0.8, 0.4, 150)
+    plain("raincoat", (0.62, 0.20, 0.17, 1), 0.38, 0.2, 100)
+    plain("raincoat_dark", (0.36, 0.10, 0.085, 1), 0.38, 0.2, 100)
     plain("jeans", (0.04, 0.06, 0.11, 1), 0.75, 0.3, 200)
     plain("paper", (0.42, 0.31, 0.18, 1), 0.7, 0.3, 60)
     plain("boot", (0.03, 0.02, 0.015, 1), 0.4, 0.2, 150)

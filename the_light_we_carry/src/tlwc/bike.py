@@ -191,4 +191,14 @@ def build(B):
     lo.location = (0, 0.10, 0)
     lo.rotation_euler = (math.pi / 2, 0, 0)
     B["light"] = lo
+    # light leaking from the lamp's side windows: lets the rider's glove and the bars read at night
+    G = bpy.data.lights.new("bike_lamp_glow", 'POINT')
+    G.energy = 1.0
+    G.color = (1.0, 0.76, 0.5)
+    G.shadow_soft_size = 0.03
+    go = bpy.data.objects.new("L_bike_lamp_glow", G)
+    coll("LIGHTS").objects.link(go)
+    go.parent = lamp
+    go.location = (-0.30, 0.12, 0.22)
+    B["glow"] = go
     return B

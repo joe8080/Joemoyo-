@@ -89,6 +89,54 @@ def _hand_geo(side, thick, curl, thumb_curl):
     return bm
 
 
+def frustum(name, top, bot, z_top, z_bot, c, mat, segs=28, rings=5):
+    """Elliptical tapered shell (jacket hem, coat skirt). top/bot = (rx, ry); smooth sides, flat caps."""
+    bm = bmesh.new()
+    R = []
+    for k in range(rings + 1):
+        u = k / rings
+        rx, ry = top[0] + (bot[0] - top[0]) * u, top[1] + (bot[1] - top[1]) * u
+        z = z_top + (z_bot - z_top) * u
+        R.append([bm.verts.new((rx * math.cos(2 * math.pi * j / segs), ry * math.sin(2 * math.pi * j / segs), z)) for j in range(segs)])
+    for k in range(rings):
+        for j in range(segs):
+            f = bm.faces.new((R[k][j], R[k + 1][j], R[k + 1][(j + 1) % segs], R[k][(j + 1) % segs]))
+            f.smooth = True
+    for cap in (bm.faces.new(R[0]), bm.faces.new(list(reversed(R[-1])))):
+        for e in cap.edges:
+            e.smooth = False
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    ob = bpy.data.objects.new(name, me)
+    c.objects.link(ob)
+    me.materials.append(mat)
+    return ob
+
+
+def hood_shell(name, r, c, mat):
+    """A raincoat hood: a sphere with the front cut away so the (featureless) face shows, and a little peak at the back."""
+    bm = bmesh.new()
+    bmesh.ops.create_uvsphere(bm, u_segments=28, v_segments=18, radius=1.0)
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.y > 0.50 + 0.22 * v.co.z], context='VERTS')
+    for v in bm.verts:
+        back = max(0.0, -v.co.y) * max(0.0, v.co.z + 0.2)
+        v.co = Vector((v.co.x * r, v.co.y * r * 1.10 - back * r * 0.22, v.co.z * r * 1.12 + back * r * 0.10))
+    for f in bm.faces:
+        f.smooth = True
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    ob = bpy.data.objects.new(name, me)
+    c.objects.link(ob)
+    me.materials.append(mat)
+    sol = ob.modifiers.new("thickness", 'SOLIDIFY')
+    sol.thickness = 0.012
+    sol.offset = 1.0
+    return ob
+
+
 def make_hand(name, c, mat, side, thick=1.0):
     relaxed = (math.radians(18), math.radians(24), math.radians(18))
     gripped = (math.radians(72), math.radians(88), math.radians(62))
@@ -132,6 +180,7 @@ class Puppet:
         root = joint("root", (0, 0, self.stand), None)
         spine = joint("spine", self.spine_off, root)
         head = joint("head", self.neck_off, spine)
+        joint("skirt", (0, 0, -0.06 * s), root)      # coat hem swings forward with a lifted knee
         for sd in ('L', 'R'):
             hip = joint("hip" + sd, self.hip_off[sd], root)
             knee = joint("knee" + sd, (0, 0, -self.L1), hip)
@@ -150,21 +199,23 @@ class Puppet:
         part(cyl(f"{name}_neck", 0.045 * s, 0.09 * s, (0, 0, 0), c, M[st["head"]], 'Z', 10), "head", (0, 0, 0.02 * s))
         part(sphere(f"{name}_head", 0.108 * s, (0, 0, 0), c, M[st["head"]], 20, scale=(0.92, 1.0, 1.1)), "head", (0, 0.012 * s, 0.135 * s))
         for sd, sx in (('L', -1), ('R', 1)):
-            part(capsule(f"{name}_thigh{sd}", 0.078 * s, 0.060 * s, self.L1, c, M[st["legs"]]), "hip" + sd)
-            part(capsule(f"{name}_shin{sd}", 0.060 * s, 0.047 * s, self.L2, c, M[st["legs"]]), "knee" + sd)
+            part(capsule(f"{name}_thigh{sd}", 0.086 * s, 0.070 * s, self.L1, c, M[st["legs"]]), "hip" + sd)
+            part(capsule(f"{name}_shin{sd}", 0.068 * s, 0.058 * s, self.L2, c, M[st["legs"]]), "knee" + sd)
             part(rbox(f"{name}_foot{sd}", (0.10 * s, 0.27 * s, 0.085 * s), c, M[st["shoes"]], offset=(0, 0.07 * s, -0.0375 * s)), "ankle" + sd)
-            part(capsule(f"{name}_uparm{sd}", 0.056 * s, 0.046 * s, self.A1, c, M[st["arms"]]), "sh" + sd)
-            part(capsule(f"{name}_forearm{sd}", 0.046 * s, 0.038 * s, self.A2, c, M[st["arms"]]), "el" + sd)
+            part(capsule(f"{name}_uparm{sd}", 0.064 * s, 0.054 * s, self.A1, c, M[st["arms"]]), "sh" + sd)
+            part(capsule(f"{name}_forearm{sd}", 0.054 * s, 0.044 * s, self.A2, c, M[st["arms"]]), "el" + sd)
             h = make_hand(f"{name}_hand{sd}", c, M[st["hands"]], sx, st.get("hand_thick", 1.0))
             h.scale = (s, s, s)
             part(h, "wr" + sd)
             setattr(self, "hand" + sd, h)
             if st.get("cuff"):
-                part(cyl(f"{name}_cuff{sd}", 0.047 * s, 0.045 * s, (0, 0, 0), c, M[st["cuff"]], 'Z', 12), "el" + sd, (0, 0, -self.A2 + 0.02))
+                part(cyl(f"{name}_cuff{sd}", 0.053 * s, 0.045 * s, (0, 0, 0), c, M[st["cuff"]], 'Z', 12), "el" + sd, (0, 0, -self.A2 + 0.02))
             if st.get("ankle_band"):
-                part(cyl(f"{name}_ankleband{sd}", 0.056 * s, 0.035 * s, (0, 0, 0), c, M[st["ankle_band"]], 'Z', 12), "knee" + sd, (0, 0, -self.L2 + 0.09))
+                part(cyl(f"{name}_ankleband{sd}", 0.066 * s, 0.035 * s, (0, 0, 0), c, M[st["ankle_band"]], 'Z', 12), "knee" + sd, (0, 0, -self.L2 + 0.09))
             if st.get("arm_band"):
-                part(cyl(f"{name}_armband{sd}", 0.056 * s, 0.03 * s, (0, 0, 0), c, M[st["arm_band"]], 'Z', 12), "sh" + sd, (0, 0, -0.14 * s))
+                part(cyl(f"{name}_armband{sd}", 0.064 * s, 0.03 * s, (0, 0, 0), c, M[st["arm_band"]], 'Z', 12), "sh" + sd, (0, 0, -0.14 * s))
+        hem = st["hem"]                                   # (rx, ry) at the hem, hem height below the hip joint
+        part(frustum(f"{name}_coat_hem", (0.150 * s, 0.085 * s), (hem[0] * s, hem[1] * s), 0.34 * s, -hem[2] * s, c, M[st["torso"]]), "skirt")
         self._extras(st, part)
 
     def _extras(self, st, part):
@@ -183,7 +234,12 @@ class Puppet:
             for sx in (-1, 1):
                 part(box(f"{n}_strap{sx}", (0.045 * s, 0.26 * s, 0.03 * s), (0, 0, 0), c, M["black"], 0.006), "spine", (sx * 0.12 * s, -0.02 * s, 0.455 * s))
         elif kind == "stranger":
-            part(rbox(f"{n}_coat_skirt", (0.40 * s, 0.27 * s, 0.34 * s), c, M["coat"], offset=(0, 0, -0.16 * s)), "root")
+            for sx in (-1, 1):                                # lapels and a row of buttons: reads as an overcoat
+                lp = box(f"{n}_lapel{sx}", (0.07 * s, 0.02 * s, 0.24 * s), (0, 0, 0), c, M["coat_dark"], 0.006)
+                part(lp, "spine", (sx * 0.055 * s, 0.118 * s, 0.33 * s))
+                lp.rotation_euler = (0.0, sx * 0.30, 0.0)
+            for k in range(3):
+                part(cyl(f"{n}_button{k}", 0.014 * s, 0.012 * s, (0, 0, 0), c, M["brass"], 'Y', 10), "spine", (0.03 * s, 0.128 * s, (0.02 + 0.09 * k) * s))
             sc = torus(f"{n}_scarf", 0.075 * s, 0.038 * s, c, M["scarf"], major=20, minor=8, axis='Z')
             part(sc, "head", (0, 0.005, 0.0))
             part(rbox(f"{n}_scarf_end", (0.085 * s, 0.035 * s, 0.26 * s), c, M["scarf"]), "spine", (0.07 * s, 0.125 * s, 0.33 * s))
@@ -199,10 +255,8 @@ class Puppet:
             k.parent = self.J["wrR"]
             self.cane_len = 0.845
         elif kind == "neighbour":
-            hood = sphere(f"{n}_hood", 0.14 * s, (0, 0, 0), c, M["raincoat"], 20, scale=(1.0, 1.08, 1.12))
-            part(hood, "head", (0, -0.012 * s, 0.14 * s))
-            part(cyl(f"{n}_hood_void", 0.095 * s, 0.02 * s, (0, 0, 0), c, M["black"], 'Y', 20), "head", (0, 0.118 * s, 0.135 * s))
-            part(rbox(f"{n}_coat_skirt", (0.41 * s, 0.26 * s, 0.26 * s), c, M["raincoat"], offset=(0, 0, -0.10 * s)), "root")
+            part(hood_shell(f"{n}_hood", 0.142 * s, c, M["raincoat"]), "head", (0, -0.014 * s, 0.14 * s))
+            part(box(f"{n}_coat_placket", (0.035 * s, 0.012 * s, 0.56 * s), (0, 0, 0), c, M["raincoat_dark"], 0.004), "spine", (0, 0.124 * s, 0.14 * s))
             self.bags = {}
             for sd, sx in (('L', -1), ('R', 1)):
                 self.bags[sd] = make_bag(f"{n}_bag{sd}", c, sx)
@@ -217,16 +271,20 @@ class Puppet:
         Rr = Rz(P.get("yaw", 0.0)) @ Rx(-P.get("lean", 0.0)) @ Ry(P.get("roll", 0.0))
         out = {"root": (root, Rr.to_euler())}
         fwd = Rr @ Vector((0, 1, 0))
+        lift = 0.0
         for sd in ('L', 'R'):
             H = root + Rr @ self.hip_off[sd]
             sole = Vector(P["foot" + sd])
             A = sole + Vector((0, 0, self.ankle_h))
             Rh, th = ik2(H, A, self.L1, self.L2, fwd + Vector((0, 0, 0.15)))
             out["hip" + sd] = (None, (Rr.inverted() @ Rh).to_euler())
+            d = Rr.inverted() @ (Rh @ Vector((0, 0, -1)))
+            lift = max(lift, math.atan2(d.y, -d.z))
             out["knee" + sd] = (None, Euler((th, 0, 0)))
             Rshin = Rh @ Rx(th)
             Rfoot = Rz(P.get("fyaw" + sd, P.get("yaw", 0.0))) @ Rx(-P.get("fpitch" + sd, 0.0))
             out["ankle" + sd] = (None, (Rshin.inverted() @ Rfoot).to_euler())
+        out["skirt"] = (None, Euler((0.55 * max(0.0, lift - 0.15), 0, 0)))
         bend, twist, side = P.get("spine", (0.0, 0.0, 0.0))
         Rs_l = Rz(twist) @ Rx(-bend) @ Ry(side)
         Rs = Rr @ Rs_l
@@ -312,8 +370,8 @@ def make_bag(name, c, sx):
 
 
 STYLES = {
-    "rider": dict(kind="rider", torso="hivis", arms="hivis", legs="trouser", shoes="boot", hands="glove", head="skin",
+    "rider": dict(kind="rider", hem=(0.215, 0.142, 0.10), torso="hivis", arms="hivis", legs="trouser", shoes="boot", hands="glove", head="skin",
                   hand_thick=1.3, cuff="reflective", ankle_band="reflective", arm_band="reflective"),
-    "stranger": dict(kind="stranger", torso="coat", arms="coat", legs="trouser", shoes="shoe_old", hands="skin", head="skin"),
-    "neighbour": dict(kind="neighbour", torso="raincoat", arms="raincoat", legs="jeans", shoes="welly", hands="skin", head="skin"),
+    "stranger": dict(kind="stranger", hem=(0.255, 0.205, 0.26), torso="coat", arms="coat", legs="trouser", shoes="shoe_old", hands="skin", head="skin"),
+    "neighbour": dict(kind="neighbour", hem=(0.265, 0.205, 0.24), torso="raincoat", arms="raincoat", legs="jeans", shoes="welly", hands="skin", head="skin"),
 }

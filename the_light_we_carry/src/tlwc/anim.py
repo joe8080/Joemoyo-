@@ -21,14 +21,14 @@ SHOTS = [
     ("S3c_climbing_in_the_beam", 984, "C07_over_rider"),
     ("S3d_glove_on_lamp", 1056, "C08_glove_close"),
     ("S4a_hand_on_door_matchcut", 1104, "C09_hand_close"),
-    ("S4b_door_held_for_neighbour", 1236, "C10_up_the_steps"),
+    ("S4b_door_held_for_neighbour", 1200, "C10_up_the_steps"),
     ("S4c_inside_door_closes", 1464, "C11_lobby_to_door"),
     ("S5a_neighbour_hears", 1584, "C12_lobby_stairs"),
     ("S5b_rider_wrestles_bike", 1716, "C13_steps_side"),
     ("S5c_neighbour_goes_back", 1860, "C14_lobby_side"),
     ("S6a_reverse_wheel_enters", 2016, "C15_lobby_floor_low"),
-    ("S6b_door_closes_warm", 2292, "C16_lobby_wide"),
-    ("S7_puddle_one_doorway", 2544, "C01_puddle"),
+    ("S6b_door_closes_warm", 2196, "C16_lobby_wide"),
+    ("S7_puddle_one_doorway", 2544, "C17_puddle_doorway"),
 ]
 SHOT_END = [s[1] for s in SHOTS[1:]] + [NFRAMES]
 
@@ -93,10 +93,10 @@ def lightning(i):
 def door_angle(i):
     if i < 1104:
         return 0.0
-    if i < 1236:
-        return K2(i, [(1125, 0), (1160, 22, 'out'), (1175, 9, 'in'), (1190, 12), (1236, 48)])
+    if i < 1200:
+        return K2(i, [(1125, 0), (1160, 22, 'out'), (1175, 9, 'in'), (1190, 12), (1200, 17)])
     if i < 1464:
-        return K2(i, [(1236, 96), (1262, 96), (1272, 84, 'in'), (1300, 97), (1375, 96), (1384, 90, 'in'), (1402, 96), (1464, 96)])
+        return K2(i, [(1200, 96), (1262, 96), (1272, 84, 'in'), (1300, 97), (1375, 96), (1384, 90, 'in'), (1402, 96), (1464, 96)])
     if i < 1584:
         return K2(i, [(1464, 96), (1525, 96), (1548, 86), (1572, 0, 'in'), (1574, 2.0), (1576, 0)])
     if i < 1975:
@@ -366,8 +366,10 @@ def rider_pose_fn(R, track):
             hyaw = K(i, [(240, 0.0), (286, 0.55), (318, 0.5), (352, -0.45), (384, -0.35), (410, 0.25), (548, 0.25),
                          (584, 1.05), (640, 1.05), (700, 0.75), (1104, 0.7)])
             hp = K(i, [(0, -0.25), (240, -0.25), (270, -0.32), (560, -0.3), (590, -0.2), (1104, -0.18)])
-            tw = K(i, [(548, 0.0), (590, 0.32), (700, 0.22)])
-            P = {"root": root, "yaw": st["yaw"], "lean": 0.18, "roll": 0.0, "spine": (0.30, tw, 0.0), "head": (hp, hyaw, 0.0)}
+            tw = K(i, [(548, 0.0), (590, 0.32), (660, 0.30), (700, 0.42)])
+            reach = smooth((i - 660) / 36.0)          # leaning in over the bars to get a hand on the lamp
+            P = {"root": root, "yaw": st["yaw"], "lean": 0.18 + 0.09 * reach, "roll": 0.0, "spine": (0.30 + 0.07 * reach, tw, 0.0),
+                 "head": (hp - 0.12 * reach, hyaw, 0.0)}
             P["footR"] = Mr @ (bk.PEDAL_R + Vector((0.0, -0.05, 0.012)))
             pedL = Mr @ (bk.PEDAL_L + Vector((0.0, -0.05, 0.012)))
             down = Mr @ Vector((-0.34, 0.40, 0))
@@ -389,7 +391,7 @@ def rider_pose_fn(R, track):
             Ml = Mr @ bk.lamp_frame(st["steer"], st["tilt"])
             beam = (Ml.to_3x3() @ Vector((0, 1, 0))).normalized()
             left = (Ml.to_3x3() @ Vector((-1, 0, 0))).normalized()
-            gLamp = Ml @ Vector((0, 0.022, 0.012))
+            gLamp = Ml @ Vector((0.004, 0.02, 0.052))      # palm resting on top of the lamp body
             Rlamp = hand_frame_overhand(beam, left + Vector((0, 0, -0.25)))
             if i < 660:
                 P["armR"] = {"grip": (gR, Rgrip)}
@@ -398,10 +400,10 @@ def rider_pose_fn(R, track):
                 s = smooth((i - 660) / 32.0)
                 g = gR.lerp(gLamp, s) + Vector((0, 0, 0.07 * math.sin(math.pi * s)))
                 P["armR"] = {"grip": (g, Rgrip if s < 0.5 else Rlamp)}
-                P["gripR"] = lerp(0.9, 0.15, min(1.0, s * 2)) if s < 0.75 else lerp(0.15, 0.72, (s - 0.75) * 4)
+                P["gripR"] = lerp(0.9, 0.15, min(1.0, s * 2)) if s < 0.75 else lerp(0.15, 0.50, (s - 0.75) * 4)
             else:
                 P["armR"] = {"grip": (gLamp, Rlamp)}
-                P["gripR"] = 0.72 + 0.1 * K(i, [(1056, 0), (1066, 1), (1090, 0.4), (1104, 1)])
+                P["gripR"] = 0.50 + 0.12 * K(i, [(1056, 0), (1066, 1), (1090, 0.4), (1104, 1)])
             return P
         if i < 1640:
             L, Rr_ = stance(R, OFF.x, OFF.y, 0, z=OFF.z)
@@ -462,7 +464,7 @@ def stranger_pose_fn(S):
     # (h) holding the door from its outer side, then (i) round the leaf and in
     yawE = D2R(-78)
     L5, R5 = stance(S, -1.26, 3.03, yawE, 0.12, stagger=0.06)
-    w5 = Walk(S, L5, R5, yawE, 1236)
+    w5 = Walk(S, L5, R5, yawE, 1200)
     w5.auto(1482, 14, [(-0.85, 2.74), (-0.30, 2.86), (0.02, 3.35, None, 0.0), (0.04, 3.95, None, 0.0), (0.02, 4.6, None, 0.0),
                        (-0.1, 5.2, None, 0.0), (-0.25, 5.8), (-0.45, 6.4)], 'R', lift=0.05)
 
@@ -518,11 +520,11 @@ def stranger_pose_fn(S):
             P["root"] = P["root"] + Vector((0, rock, 0))
             P["armL"] = {"fk": (K(i, [(870, 0.1), (890, 0.5), (930, 0.2)]), 0.3, 0.5, 0.0)}
             return P
-        if i < 1236:
+        if i < 1200:
             P = w4.eval(i, lean=0.0, hip=0.93, sway=0.3)
             ax, nin = door_axes(i)
             G = door_pt(i, 0.90, -1)
-            pull = K2(i, [(1104, 0.0), (1125, 0.02), (1160, 0.13, 'out'), (1172, -0.02, 'in'), (1190, 0.05), (1236, 0.14)])
+            pull = K2(i, [(1104, 0.0), (1125, 0.02), (1160, 0.13, 'out'), (1172, -0.02, 'in'), (1190, 0.05), (1200, 0.08)])
             P["lean"] = -pull
             P["root"] = P["root"] + Vector((0.0, -0.9 * pull + 0.25 * (G.y - 3.965), -0.02 * abs(pull) * 4))
             P["spine"] = (0.16 - pull * 0.8, 0.0, 0.0)
@@ -546,7 +548,7 @@ def stranger_pose_fn(S):
                 P["spine"] = (0.12 + 0.1 * gust, 0.0, 0.0)
                 P["armL"] = {"grip": (G, hand_frame_overhand(ax, nin)), "pole": (-0.5, -1.0, -0.6)}
                 P["gripL"] = 1.0
-                hy = K(i, [(1236, -0.5), (1330, -0.7), (1400, -0.35), (1428, 0.1), (1464, 0.3)])
+                hy = K(i, [(1200, -0.5), (1330, -0.7), (1400, -0.35), (1428, 0.1), (1464, 0.3)])
                 nod = K(i, [(1426, 0.0), (1434, 0.28), (1444, 0.05)])
                 P["head"] = (0.12 + nod, hy, 0.0)
                 cane(P, (-0.98, 2.74, FZ), (-0.10, 0.10, 1.0), fw)
@@ -701,15 +703,17 @@ def bake_all(S, B, pups):
     for nm in ("win_a", "win_b", "win_c", "win_tv", "win_shop", "lamp_head", "pendant"):
         key_scalar(M[nm].node_tree, 'nodes["POWER"].outputs[0].default_value', power)
     key_scalar(M["emerg_lens"].node_tree, 'nodes["POWER"].outputs[0].default_value', emergency)
+    key_scalar(M["glass_wire"].node_tree, 'nodes["POWER"].outputs[0].default_value', emergency)
     for lo in S["street_lights"]:
         key_scalar(lo.data, "energy", lambda i: 2600.0 * power(i))
     key_scalar(S["pendant_light"].data, "energy", lambda i: 420.0 * power(i))
     key_scalar(S["emerg_light"].data, "energy", lambda i: 170.0 * emergency(i))
     key_scalar(S["emerg_light2"].data, "energy", lambda i: 60.0 * emergency(i))
+    key_scalar(S["door_spill"].data, "energy", lambda i: 70.0 * emergency(i))
     key_scalar(S["lightning"].data, "energy", lambda i: 2.2 * lightning(i))
     key_scalar(bpy.context.scene.world.node_tree, 'nodes["Background"].inputs[1].default_value', lambda i: 1.0 + 5.0 * lightning(i))
-    key_scalar(M["beacon"].node_tree, 'nodes["POWER"].outputs[0].default_value', lambda i: 1.0 if (i % 72) < 8 else 0.02)
-    S["moon"].data.energy = 0.45
+    key_scalar(M["beacon"].node_tree, 'nodes["POWER"].outputs[0].default_value', lambda i: 1.0 if (i % 96) < 8 else 0.02)
+    S["moon"].data.energy = 0.6
 
     # rain: two stacked tiles falling one tile height every 48 frames --------
     for k, ob in enumerate(S["rain"]):
@@ -727,7 +731,8 @@ def bake_all(S, B, pups):
     set_fcurve(B["lamp"], "rotation_euler", 0, fr, [s["tilt"] for s in st])
     set_fcurve(B["wheel_f"], "rotation_euler", 0, fr, [s["wf"] for s in st])
     set_fcurve(B["wheel_r"], "rotation_euler", 0, fr, [s["wr"] for s in st])
-    set_fcurve(B["light"].data, "energy", 0, fr, [1500.0 * s["on"] for s in st])
+    set_fcurve(B["light"].data, "energy", 0, fr, [1150.0 * s["on"] for s in st])
+    set_fcurve(B["glow"].data, "energy", 0, fr, [9.0 * s["on"] for s in st])
     for nm in ("bike_lens", "bike_tail"):
         set_fcurve(M[nm].node_tree, 'nodes["POWER"].outputs[0].default_value', 0, fr, [s["on"] for s in st])
 

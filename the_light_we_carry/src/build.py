@@ -2,7 +2,7 @@
 
 Runs inside Blender (blender -b -P build.py -- out.blend) or with the bpy module (python build.py out.blend).
 """
-import sys, os, time
+import sys, os, time, shutil
 import bpy
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -34,7 +34,20 @@ track = anim.bake_all(S, B, pups)
 cams = stage.build_cameras(sc, track)
 stage.setup_render(sc)
 stage.build_grade(sc)
-ed = stage.build_edit(sc, cams, audio_dir, FONT)
+# bundle the title font next to the project (it is also packed into the .blend)
+font = FONT
+if os.path.exists(FONT):
+    fdir = os.path.join(os.path.dirname(out), "fonts")
+    os.makedirs(fdir, exist_ok=True)
+    font = os.path.join(fdir, os.path.basename(FONT))
+    shutil.copyfile(FONT, font)
+    lic = "/usr/share/doc/fonts-inter/copyright"
+    if os.path.exists(lic):
+        shutil.copyfile(lic, os.path.join(fdir, "Inter-LICENSE.txt"))
+ed = stage.build_edit(sc, cams, audio_dir, font)
+for f in bpy.data.fonts:
+    if f.filepath and not f.filepath.startswith("<"):
+        f.filepath = bpy.path.relpath(f.filepath)
 if audio_dir:
     for s in bpy.data.sounds:
         s.filepath = bpy.path.relpath(s.filepath)

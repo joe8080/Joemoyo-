@@ -300,8 +300,14 @@ def build(S):
         c_lights.objects.link(o)
         return o
     S["pendant_light"] = light("L_pendant", 'POINT', (0, 6.9, 3.2), 1.0, (1.0, 0.78, 0.5), shadow_soft_size=0.12)
-    S["emerg_light"] = light("L_emergency", 'POINT', (0, 4.62, 3.58), 1.0, (1.0, 0.48, 0.12), shadow_soft_size=0.10)
-    S["emerg_light2"] = light("L_emergency_stair", 'POINT', (2.75, 8.8, 3.35), 1.0, (1.0, 0.48, 0.12), shadow_soft_size=0.10)
+    S["emerg_light"] = light("L_emergency", 'POINT', (0, 5.10, 3.50), 1.0, (1.0, 0.60, 0.27), shadow_soft_size=0.10)
+    # warm light that the lobby throws out through the door glass onto the landing
+    S["door_spill"] = light("L_door_spill", 'AREA', (0.0, 3.92, FLOOR_Z + 1.85), 1.0, (1.0, 0.62, 0.30), shape='RECTANGLE', size=1.0, size_y=1.5)
+    S["door_spill"].rotation_euler = (math.radians(-62), 0, 0)
+    S["door_spill"].visible_glossy = False          # a fill, not a mirror image in the wet road
+    S["door_spill"].visible_camera = False
+    S["door_spill"].data.spread = math.radians(120)
+    S["emerg_light2"] = light("L_emergency_stair", 'POINT', (2.75, 8.8, 3.35), 1.0, (1.0, 0.60, 0.27), shadow_soft_size=0.10)
     moon = light("L_moon_overcast", 'SUN', (-10, -20, 30), 1.0, (0.50, 0.66, 1.0), angle=math.radians(28))
     moon.rotation_euler = (math.radians(38), math.radians(-12), math.radians(-28))
     S["moon"] = moon
